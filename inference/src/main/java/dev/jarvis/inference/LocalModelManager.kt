@@ -84,6 +84,7 @@ class LocalModelManager(context: Context) : InferenceProvider {
         } catch (error: Exception) {
             destination.delete()
             _status.value = ModelStatus(message = "Model could not be loaded: ${error.message ?: "unknown error"}")
+            _status.value
         }
     }
 
