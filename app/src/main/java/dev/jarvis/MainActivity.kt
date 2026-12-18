@@ -22,6 +22,7 @@ import dev.jarvis.ui.JarvisScreen
 import dev.jarvis.voice.VoiceController
 import dev.jarvis.voice.VoiceStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -49,8 +50,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null) {
             lifecycleScope.launch {
                 modelStatus = ModelStatus(message = "Importing local model…")
-                withContext(Dispatchers.IO) { modelManager.importModel(uri) }
-                modelStatus = modelManager.status.value
+                modelStatus = withContext(Dispatchers.IO) { modelManager.importModel(uri) }
             }
         }
     }
@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 voiceStatus = voiceStatus,
                 voiceNames = voiceNames,
                 selectedVoice = selectedVoice,
+                speechRate = speechRate,
+                speechPitch = speechPitch,
                 onPickModel = { modelPicker.launch(arrayOf("*/*")) },
                 onSend = { text -> lifecycleScope.launch { processText(text, speakResponse = false) } },
                 onThreadSelected = ::selectThread,
@@ -150,8 +152,7 @@ class MainActivity : ComponentActivity() {
         memory.addMessage(threadId, "user", text)
         messages = memory.messages(threadId).first()
         val result = router.route(text, memory.triggersSnapshot())
-        val reply: String
-        when (result) {
+        val reply = when (result) {
             is dev.jarvis.core.routing.RouteResult.Handled -> {
                 var actionReply = result.response
                 result.intent?.let { intent ->
@@ -161,24 +162,24 @@ class MainActivity : ComponentActivity() {
                         actionReply = "No app on this device can handle that action. ${error.message ?: ""}".trim()
                     }
                 }
-                reply = actionReply
+                actionReply
             }
             dev.jarvis.core.routing.RouteResult.NotHandled -> {
                 if (modelManager.isReady) {
                     val generated = StringBuilder()
                     val prompt = PromptBuilder.fromConversation(memory.messages(threadId).first())
                     try {
-                        modelManager.stream(prompt).collectLatest { part ->
+                        modelManager.stream(prompt).collect { part ->
                             generated.append(part)
                             messages = memory.messages(threadId).first() +
                                 ChatMessage(threadId = threadId, role = "assistant", content = generated.toString(), createdAt = System.currentTimeMillis())
                         }
-                        reply = generated.toString().ifBlank { "I couldn't generate a response from the local model." }
+                        generated.toString().ifBlank { "I couldn't generate a response from the local model." }
                     } catch (error: Exception) {
-                        reply = "The local model stopped responding: ${error.message ?: "unknown error"}"
+                        "The local model stopped responding: ${error.message ?: "unknown error"}"
                     }
                 } else {
-                    reply = "I'm in intent-only mode. I can handle alarms, email drafts, and your saved voice triggers. Load a local model for open-ended chat."
+                    "I'm in intent-only mode. I can handle alarms, email drafts, and your saved voice triggers. Load a local model for open-ended chat."
                 }
             }
         }

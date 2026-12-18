@@ -100,6 +100,8 @@ fun JarvisScreen(
     voiceStatus: VoiceStatus,
     voiceNames: List<String>,
     selectedVoice: String?,
+    speechRate: Float,
+    speechPitch: Float,
     onPickModel: () -> Unit,
     onSend: (String) -> Unit,
     onThreadSelected: (String) -> Unit,
@@ -143,6 +145,8 @@ fun JarvisScreen(
                         triggers = triggers,
                         voiceNames = voiceNames,
                         selectedVoice = selectedVoice,
+                        speechRate = speechRate,
+                        speechPitch = speechPitch,
                         onPickModel = onPickModel,
                         onThreadSelected = { id ->
                             onThreadSelected(id)
@@ -370,6 +374,8 @@ private fun DrawerContent(
     triggers: List<VoiceTrigger>,
     voiceNames: List<String>,
     selectedVoice: String?,
+    speechRate: Float,
+    speechPitch: Float,
     onPickModel: () -> Unit,
     onThreadSelected: (String) -> Unit,
     onNewChat: () -> Unit,
@@ -377,8 +383,8 @@ private fun DrawerContent(
     onSaveTrigger: (String, String) -> Unit,
     onDeleteTrigger: (String) -> Unit
 ) {
-    var pitch by remember { mutableFloatStateOf(1f) }
-    var rate by remember { mutableFloatStateOf(1f) }
+    var pitch by remember(speechPitch) { mutableFloatStateOf(speechPitch) }
+    var rate by remember(speechRate) { mutableFloatStateOf(speechRate) }
     var phrase by remember { mutableStateOf("") }
     var response by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Background).padding(20.dp)) {
@@ -410,6 +416,9 @@ private fun DrawerContent(
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
+        if (modelStatus.ready && modelStatus.message != "Local model ready") {
+            Text(modelStatus.message, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
         Text(
             if (modelStatus.ready) {
                 val availableRam = modelStatus.availableRamBytes?.div(1024 * 1024)

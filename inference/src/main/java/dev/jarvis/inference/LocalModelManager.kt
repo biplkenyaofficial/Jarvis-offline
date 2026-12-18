@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 data class ModelStatus(
     val ready: Boolean = false,
@@ -53,10 +54,11 @@ class LocalModelManager(context: Context) : InferenceProvider {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: "local-model.task").substringAfterLast('/')
         if (!name.endsWith(".task", ignoreCase = true) && !name.endsWith(".bin", ignoreCase = true)) {
-            return ModelStatus(message = "Choose a .task or .bin model file")
+            _status.value = _status.value.copy(message = "Choose a .task or .bin model file")
+            return _status.value
         }
 
-        val destination = File(File(appContext.filesDir, "models"), sanitize(name))
+        val destination = File(File(File(appContext.filesDir, "models"), UUID.randomUUID().toString()), sanitize(name))
         destination.parentFile?.mkdirs()
         return try {
             val input = appContext.contentResolver.openInputStream(uri)
@@ -78,12 +80,18 @@ class LocalModelManager(context: Context) : InferenceProvider {
             }
             load(destination)
             if (inference != null) {
+                val previousPath = preferences.getString(MODEL_PATH, null)
                 preferences.edit().putString(MODEL_PATH, destination.absolutePath).apply()
+                previousPath?.let { File(it).takeIf { oldModel -> oldModel != destination }?.delete() }
+            } else {
+                destination.delete()
             }
             _status.value
         } catch (error: Exception) {
             destination.delete()
-            _status.value = ModelStatus(message = "Model could not be loaded: ${error.message ?: "unknown error"}")
+            _status.value = _status.value.copy(
+                message = "Model could not be loaded: ${error.message ?: "unknown error"}"
+            )
             _status.value
         }
     }
@@ -96,7 +104,7 @@ class LocalModelManager(context: Context) : InferenceProvider {
             try {
                 val options = LlmInference.LlmInferenceOptions.builder()
                     .setModelPath(model.absolutePath)
-                    .setMaxTokens(MAX_CONTEXT_TOKENS)
+                    .setMaxTokens(MAX_RESPONSE_TOKENS)
                     .build()
                 inference = LlmInference.createFromOptions(appContext, options)
                 _status.value = ModelStatus(
@@ -173,6 +181,7 @@ class LocalModelManager(context: Context) : InferenceProvider {
         const val MAX_CONTEXT_TOKENS = 512
         const val MAX_MODEL_BYTES = 1_500_000_000L
         private const val PROMPT_TOKEN_BUDGET = 384
+        private const val MAX_RESPONSE_TOKENS = MAX_CONTEXT_TOKENS - PROMPT_TOKEN_BUDGET
         private const val PREFERENCES = "jarvis_local_model"
         private const val MODEL_PATH = "model_path"
         private val inferenceMutex = Mutex()

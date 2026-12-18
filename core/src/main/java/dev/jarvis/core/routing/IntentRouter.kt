@@ -36,7 +36,7 @@ class IntentRouter {
                 )
             }
             val time = TIME_PATTERN.find(normalized)
-            if (time == null) {
+            if (time == null || (time.groupValues[2].isEmpty() && time.groupValues[3].isEmpty())) {
                 return RouteResult.Handled(
                     "Tell me a time, for example “Set an alarm for 7:30 AM.”",
                     actionLabel = "Alarm"
@@ -45,11 +45,14 @@ class IntentRouter {
             var hour = time.groupValues[1].toInt()
             val minute = time.groupValues[2].toInt()
             val meridiem = time.groupValues[3].lowercase(Locale.ROOT)
-            if (meridiem == "pm" && hour < 12) hour += 12
-            if (meridiem == "am" && hour == 12) hour = 0
-            if (hour !in 0..23 || minute !in 0..59) {
+            if (minute !in 0..59 ||
+                (meridiem.isNotEmpty() && hour !in 1..12) ||
+                (meridiem.isEmpty() && hour !in 0..23)
+            ) {
                 return RouteResult.Handled("That time is not valid. Please try another alarm time.", actionLabel = "Alarm")
             }
+            if (meridiem == "pm" && hour < 12) hour += 12
+            if (meridiem == "am" && hour == 12) hour = 0
             val intent = Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR, hour)
                 .putExtra(AlarmClock.EXTRA_MINUTES, minute)
@@ -78,6 +81,6 @@ class IntentRouter {
     }
 
     private companion object {
-        val TIME_PATTERN = Regex("""(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b""")
+        val TIME_PATTERN = Regex("""(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
     }
 }
